@@ -1,0 +1,60 @@
+name: 'Setup Codebase Pulse Agent'
+description: 'Install pulse-agent CLI: CI gates for flaky tests, OTel runtime/N+1, load & benchmarks, bundle/Docker size, and SARIF scans.'
+author: 'Codebase Pulse'
+
+branding:
+  icon: 'activity'
+  color: 'blue'
+
+inputs:
+  version:
+    description: 'pulse-agent version to install (e.g. 1.0.0 or latest)'
+    required: false
+    default: 'latest'
+  base-url:
+    description: 'Base URL for downloading pulse-agent'
+    required: false
+    default: 'https://get.codebasepulse.com'
+  skip-verify:
+    description: 'Skip SHA256 checksum verification'
+    required: false
+    default: 'false'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install pulse-agent (Linux / macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        PULSE_VERSION: ${{ inputs.version }}
+        PULSE_BASE_URL: ${{ inputs.base-url }}
+        PULSE_SKIP_VERIFY: ${{ inputs.skip-verify }}
+      run: |
+        set -euo pipefail
+        ARGS=(--version "$PULSE_VERSION" --base-url "$PULSE_BASE_URL")
+        if [[ "$PULSE_SKIP_VERIFY" == "true" ]]; then
+          ARGS+=(--skip-verify)
+        fi
+        curl -fsSL "${PULSE_BASE_URL%/}/pulse-agent/install.sh" | bash -s -- "${ARGS[@]}"
+
+    - name: Install pulse-agent (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        PULSE_VERSION: ${{ inputs.version }}
+        PULSE_BASE_URL: ${{ inputs.base-url }}
+        PULSE_SKIP_VERIFY: ${{ inputs.skip-verify }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $base = $env:PULSE_BASE_URL.TrimEnd('/')
+        $scriptPath = Join-Path $env:RUNNER_TEMP 'install-pulse-agent.ps1'
+        Invoke-WebRequest -Uri "$base/pulse-agent/install.ps1" -OutFile $scriptPath -UseBasicParsing
+        $params = @{
+            Version = $env:PULSE_VERSION
+            BaseUrl = $env:PULSE_BASE_URL
+        }
+        if ($env:PULSE_SKIP_VERIFY -eq 'true') {
+            $params['SkipVerify'] = $true
+        }
+        & $scriptPath @params
